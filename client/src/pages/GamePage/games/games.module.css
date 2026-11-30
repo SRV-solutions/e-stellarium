@@ -328,6 +328,11 @@
   .lineNumber {
     font-size: 12px;
   }
+
+  /* La línea que ya pusiste arriba se va de abajo (en la compu queda su hueco): así la página no crece al jugar */
+  .used {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
