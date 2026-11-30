@@ -88,6 +88,22 @@ export function figureFor(courseKey: string, layout: Layout): Figure {
   return (FIGURES[courseKey] ?? wave)(layout);
 }
 
+// En el celular (figura alta) el cielo crece con la cantidad de estrellas, así no quedan pegadas y se tocan
+// fácil: unas 62 unidades de alto por estrella. Se estira solo para abajo (la x no cambia) y se recorre bajando
+const TALL_PER_STAR = 62;
+
+export function stretchForCount(figure: Figure, count: number): Figure {
+  const k = Math.max(1, (count * TALL_PER_STAR) / figure.height);
+  if (k === 1) return figure;
+  const stretch = (p: Point) => ({ x: p.x, y: p.y * k });
+  return {
+    ...figure,
+    height: figure.height * k,
+    strokes: figure.strokes.map((line) => line.map(stretch)),
+    center: stretch(figure.center),
+  };
+}
+
 // ---- Dónde va cada estrella ----
 
 function lengths(line: Point[]) {

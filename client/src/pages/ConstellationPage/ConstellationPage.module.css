@@ -57,7 +57,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip; /* clip y no hidden: con hidden, la barra pegada del celular no se pega */
   padding-top: 32px;
   background:
     radial-gradient(45% 55% at 18% 85%, rgba(0, 123, 255, 0.22), transparent 70%),

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { CourseMenu } from "./CourseMenu/CourseMenu";
+import { StarStepper } from "./StarStepper/StarStepper";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Link, NavLink, useParams } from "react-router";
 import { AppHeader } from "../../components/AppHeader/AppHeader";
 import { StarMap } from "../../components/StarMap/StarMap";
@@ -94,6 +96,17 @@ function ConstellationView({
     (s) => s.id === selectedId,
   );
   const selected = constellation.stars[selectedIndex];
+  // En el celular el cielo es largo: la barra con ‹ › acompaña mientras se lo recorre
+  const tall = useMediaQuery("(max-width: 700px)");
+  const readout = useRef<HTMLDivElement>(null);
+  const step = (index: number) => {
+    const star = constellation.stars[index];
+    if (star) setSelectedId(star.id);
+  };
+  const openReadout = () => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    readout.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  };
 
   // ¿La barra de cursos entra en el ancho disponible? Si no, se usa el menú desplegable. Se vuelve a medir
   // cada vez que cambia el ancho de la fila (rotar el celular, achicar la ventana)
@@ -163,16 +176,21 @@ function ConstellationView({
           <div className={styles.mapArea}>
             <StarMap courseKey={constellation.course.key} stars={constellation.stars} selectedId={selectedId} onSelect={setSelectedId} />
           </div>
+          {tall && selected && (
+            <StarStepper constellation={constellation} index={selectedIndex} onStep={step} onOpen={openReadout} />
+          )}
         </div>
       </section>
 
       {selected && (
-        <StarReadout
-          star={selected}
-          index={selectedIndex}
-          previous={constellation.stars[selectedIndex - 1]}
-          onExamOpens={reload}
-        />
+        <div ref={readout}>
+          <StarReadout
+            star={selected}
+            index={selectedIndex}
+            previous={constellation.stars[selectedIndex - 1]}
+            onExamOpens={reload}
+          />
+        </div>
       )}
     </>
   );

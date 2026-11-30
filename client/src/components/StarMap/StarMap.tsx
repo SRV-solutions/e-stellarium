@@ -1,7 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { seededRandom } from "../../lib/random";
-import { figureFor, placeLetters, placeStars, type Box, type Layout, type LetterSpot, type Point } from "../../lib/figures";
+import { figureFor, placeLetters, placeStars, stretchForCount, type Box, type Layout, type LetterSpot, type Point } from "../../lib/figures";
 import { useCountdown } from "../../hooks/useCountdown";
 import { formatCountdown } from "../../lib/time";
 import type { StarSummary } from "../../types";
@@ -37,6 +37,9 @@ function makeDust(width: number, height: number) {
 // Una línea recta de estrella a estrella, como en una carta celeste
 const polyline = (points: Point[]) => points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
 
+// En el celular, un toque elige la estrella más cercana si está a menos de esto (en píxeles de pantalla)
+const NEAREST_PX = 56;
+
 const RETICLE = 19; // el radio de la mira sobre una lección (sobre el examen es más grande)
 
 type Props = {
@@ -54,7 +57,10 @@ export function StarMap({ courseKey, stars, selectedId, onSelect }: Props) {
 
   // Las lecciones van sobre la figura; el examen, en su centro
   const lessons = useMemo(() => stars.filter((s) => s.kind === "lesson"), [stars]);
-  const figure = useMemo(() => figureFor(courseKey, layout), [courseKey, layout]);
+  const figure = useMemo(() => {
+    const base = figureFor(courseKey, layout);
+    return tall ? stretchForCount(base, lessons.length + 1) : base;
+  }, [courseKey, layout, tall, lessons.length]);
   const { width, height, center } = figure;
   const { spots, cut } = useMemo(() => placeStars(lessons.map((s) => s.module), figure), [lessons, figure]);
   const dust = useMemo(() => makeDust(width, height), [width, height]);
@@ -80,6 +86,20 @@ export function StarMap({ courseKey, stars, selectedId, onSelect }: Props) {
     return Math.max(12, Math.min(30, Math.min(...gaps, 60) / 2));
   }, [spots]);
 
+  // En el celular el mapa es más alto que la pantalla: si la estrella elegida (al entrar o con ‹ ›) quedó
+  // fuera de la vista, se la trae al centro. Si se ve, no se mueve nada
+  // (Se calcula con el lugar de la estrella y no con la mira, que todavía se está moviendo)
+  const svg = useRef<SVGSVGElement>(null);
+  const aimPoint = selected?.kind === "exam" ? center : spots[aimIndex];
+  useEffect(() => {
+    if (!tall || !aimPoint || !svg.current) return;
+    const box = svg.current.getBoundingClientRect();
+    const screenY = box.top + aimPoint.y * (box.width / width);
+    if (screenY >= 80 && screenY <= window.innerHeight - 110) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollBy({ top: screenY - window.innerHeight / 2, behavior: reduce ? "auto" : "smooth" });
+  }, [selectedId, tall]); // eslint-disable-line react-hooks/exhaustive-deps -- solo cuando cambia la elegida
+
   if (spots.length === 0) return null;
 
   const at = (star: StarSummary): Point => (star.kind === "exam" ? center : spots[lessons.indexOf(star)]!);
@@ -99,8 +119,31 @@ export function StarMap({ courseKey, stars, selectedId, onSelect }: Props) {
   const aim = selected ? at(selected) : null;
   const aimRadius = selected?.kind === "exam" ? 40 : RETICLE;
 
+  // En el celular, tocar el cielo apunta la estrella más cercana al dedo, aunque no le hayas acertado.
+  // Si el toque cayó justo sobre una estrella, ya la eligió ella
+  function onSkyClick(e: MouseEvent<SVGSVGElement>) {
+    if (!tall || (e.target as Element).closest("[role=button]")) return;
+    const box = svg.current!.getBoundingClientRect();
+    const scale = box.width / width;
+    const x = (e.clientX - box.left) / scale;
+    const y = (e.clientY - box.top) / scale;
+    let best: StarSummary | null = null;
+    let bestDistance = Infinity;
+    for (const star of stars) {
+      const p = at(star);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = star;
+      }
+    }
+    if (best && bestDistance * scale < NEAREST_PX) onSelect(best.id);
+  }
+
   return (
     <svg
+      ref={svg}
+      onClick={onSkyClick}
       className={styles.map}
       viewBox={`0 0 ${width} ${height}`}
       role="group"
