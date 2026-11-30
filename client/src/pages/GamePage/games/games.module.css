@@ -219,14 +219,16 @@
 
 .line {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 14px;
   width: 100%;
   padding: 13px 16px;
   text-align: left;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 16px;
-  white-space: pre;
+  /* pre-wrap respeta la sangría del código, pero una línea larga baja de renglón en vez de salirse */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--text);
   background: color-mix(in srgb, var(--night-2) 80%, transparent);
   border: 1.5px solid var(--line);
@@ -250,6 +252,11 @@
   border-style: dashed;
   background: none;
   cursor: default;
+}
+
+/* El texto de la línea puede achicarse dentro del botón (sin esto, el flex lo deja tan ancho como el texto) */
+.line > span:last-child {
+  min-width: 0;
 }
 
 .lineNumber {
@@ -288,6 +295,38 @@
   .option {
     padding: 15px 16px;
     font-size: 17px;
+  }
+
+  /* En el celular, más compactas: así entran las líneas sin desplazar, aunque bajen de renglón */
+  .areaTitle {
+    margin-bottom: 8px;
+  }
+
+  .program {
+    min-height: 0;
+    margin-bottom: 14px;
+    padding: 6px;
+  }
+
+  .empty {
+    padding: 6px 8px;
+    font-size: 14px;
+  }
+
+  .program,
+  .bank {
+    gap: 6px;
+  }
+
+  .line {
+    gap: 10px;
+    padding: 8px 12px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .lineNumber {
+    font-size: 12px;
   }
 }
 
