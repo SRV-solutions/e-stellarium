@@ -3,15 +3,12 @@ import { sequelize } from "../db.js";
 import { config } from "../config.js";
 import { newChallengeEmail } from "../lib/email.js";
 import { sendMail } from "../lib/mailer.js";
+import { enqueueMails, mailQueueDone } from "../lib/mailQueue.js";
 import { hourOf, weekdayOf } from "../lib/notify.js";
 import { unsubscribeLink } from "../lib/unsubscribe.js";
 
-// Los mails salen de a uno y espaciados (Resend limita los pedidos por segundo). En los tests, sin espera.
-const GAP_MS = process.env.NODE_ENV === "test" ? 0 : 600;
-
-let sending: Promise<void> = Promise.resolve();
 // Para los tests: espera a que terminen los mails que quedaron saliendo
-export const challengeMailsDone = () => sending;
+export const challengeMailsDone = mailQueueDone;
 
 // El mail de "Desafío nuevo": a los alumnos activos (con algún curso con constelación) que no lo
 // desactivaron. Se llama una sola vez por desafío, cuando se crea la fila. Sale después del commit y
@@ -30,12 +27,12 @@ export async function announceChallenge(t: Transaction, challenge: { closesAt: D
 
   const closes = `el ${weekdayOf(challenge.closesAt)} a las ${hourOf(challenge.closesAt)}`;
   t.afterCommit(() => {
-    sending = sending.then(async () => {
-      for (const person of people) {
+    enqueueMails(
+      people.map((person) => () => {
         const mail = newChallengeEmail(person.name, closes, `${config.appUrl}/challenges`, unsubscribeLink(person.id));
-        await sendMail({ to: person.email, ...mail }).catch((err) => console.error("No se pudo mandar el mail del desafío", err));
-        if (GAP_MS) await new Promise((resolve) => setTimeout(resolve, GAP_MS));
-      }
-    });
+        return sendMail({ to: person.email, ...mail });
+      }),
+      "del desafío"
+    );
   });
 }

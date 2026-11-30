@@ -8,6 +8,7 @@ import type { StudentRow, StudentsPage as StudentsPageData } from "../../types";
 import { initials } from "./auditText";
 import { lastPlayed, shortName } from "./people";
 import { CourseFilter } from "./CourseFilter/CourseFilter";
+import { BulkEnrollDialog } from "./BulkEnrollDialog";
 import { EnrollDialog } from "./EnrollDialog";
 import { StudentCard } from "./StudentCard";
 import { Toast } from "./Toast";
@@ -31,6 +32,7 @@ export function StudentsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [enrolling, setEnrolling] = useState(false);
+  const [bulkEnrolling, setBulkEnrolling] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
 
@@ -99,12 +101,17 @@ export function StudentsPage() {
           </p>
         </div>
         {manage && (
-          <button type="button" className={styles.primary} onClick={() => setEnrolling(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Dar de alta
-          </button>
+          <div className={styles.actions}>
+            <button type="button" className={styles.secondary} onClick={() => setBulkEnrolling(true)}>
+              Alta masiva
+            </button>
+            <button type="button" className={styles.primary} onClick={() => setEnrolling(true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Dar de alta
+            </button>
+          </div>
         )}
       </div>
 
@@ -194,6 +201,16 @@ export function StudentsPage() {
             setEnrolling(false);
             changed(message);
             open(userId);
+          }}
+        />
+      )}
+      {manage && (
+        <BulkEnrollDialog
+          open={bulkEnrolling}
+          onClose={() => setBulkEnrolling(false)}
+          onDone={(message) => {
+            setBulkEnrolling(false);
+            changed(message);
           }}
         />
       )}
