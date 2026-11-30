@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AuditLog, Enrollment, PasswordToken, Product, StarCompletion, TeacherProduct, User } from "../src/models/index.js";
 import { verifyAuditChain } from "../src/lib/audit.js";
 import { checkIntegrity } from "../src/lib/integrity.js";
+import { mailQueueDone } from "../src/lib/mailQueue.js";
 import { createPythonStar, createUser, enrolledStudent, loginAs, provision, sentMails, setRole } from "./helpers.js";
 
 async function staff(role: "teacher" | "admin" | "super_admin", email = `${role}@test.com`) {
@@ -197,5 +198,96 @@ describe("POST /admin/users/:id/link", () => {
     const res = await agent.post(`/admin/users/${sofia.id}/link`).expect(200);
     expect(res.body.type).toBe("reset_password");
     expect(sentMails().at(-1)!.subject).toBe("Cambiá tu contraseña de E-Stellarium");
+  });
+});
+
+describe("POST /admin/enrollments/bulk", () => {
+  const bulk = (agent: Awaited<ReturnType<typeof loginAs>>, body: object) => agent.post("/admin/enrollments/bulk").send(body);
+
+  it("da de alta a varios: crea, suma cursos, avisa lo que ya tenían y marca errores, fila por fila", async () => {
+    const sofia = await student("sofia@test.com", ["python"], "1");
+    const tomas = await student("tomas@test.com", ["fundamentos-backend"], "2");
+    const gone = await student("baja@test.com", ["python"], "3");
+    await gone.update({ deletedAt: new Date() });
+    const { agent } = await staff("admin");
+    const rows = [
+      { email: "Nueva@Test.com", name: "  Nueva Alumna " },
+      { email: "sofia@test.com", name: "Sofía" },
+      { email: "tomas@test.com", name: null },
+      { email: "nueva@test.com", name: "Otra vez" },
+      { email: "no-es-un-mail", name: "X" },
+      { email: "sin-nombre@test.com", name: "" },
+      { email: "baja@test.com", name: "Baja" },
+    ];
+    const courses = ["python", "fundamentos-backend"];
+
+    // La vista previa dice lo mismo que la carga, sin escribir nada ni mandar mails
+    const preview = await bulk(agent, { rows, courses, dryRun: true }).expect(200);
+    const res = await bulk(agent, { rows, courses }).expect(201);
+    expect(preview.body.rows).toEqual(res.body.rows);
+    expect(preview.body.emailsQueued).toBe(0);
+
+    expect(res.body.rows.map((r: { status: string }) => r.status)).toEqual([
+      "created",
+      "added",
+      "added",
+      "error",
+      "error",
+      "error",
+      "error",
+    ]);
+    expect(res.body.rows[0]).toMatchObject({ email: "Nueva@Test.com", name: "Nueva Alumna", added: [...courses].sort() });
+    expect(res.body.rows[1].added).toEqual(["fundamentos-backend"]);
+    expect(res.body.rows[2].added).toEqual(["python"]);
+    expect(res.body.rows[3].message).toBe("Repetido: es el mismo de la fila 1.");
+    expect(res.body.rows[4].message).toBe("Escribí un email válido.");
+    expect(res.body.rows[5].message).toBe("Falta el nombre.");
+    expect(res.body.rows[6].message).toMatch(/dado de baja/);
+    expect(res.body.emailsQueued).toBe(3);
+
+    const nueva = (await User.findOne({ where: { email: "nueva@test.com" } }))!;
+    expect(nueva.name).toBe("Nueva Alumna");
+    expect(await statusOf(nueva.id, "fundamentos-backend")).toBe("active");
+    expect(await statusOf(sofia.id, "fundamentos-backend")).toBe("active");
+    expect(await statusOf(tomas.id, "python")).toBe("active");
+    expect(await statusOf(gone.id, "fundamentos-backend")).toBeNull();
+    // El nombre de una cuenta que ya existe no se toca
+    expect((await User.findByPk(sofia.id))!.name).toBe(sofia.name);
+
+    // Los mails salen después, en segundo plano: la bienvenida con link a la nueva, el aviso a los otros dos
+    await mailQueueDone();
+    const mails = sentMails().filter((m) => m.to !== "baja@test.com");
+    const to = (email: string) => mails.filter((m) => m.to === email);
+    expect(to("nueva@test.com")[0].html).toContain("create-password?token=");
+    expect(to("sofia@test.com").at(-1)!.subject).toBe("Tenés cursos nuevos en E-Stellarium");
+    expect(to("tomas@test.com").at(-1)!.html).toContain("Master en Python");
+
+    // La bitácora, como el alta de a uno: la cuenta nueva y un enrollment.grant por cada alumno
+    expect(await AuditLog.count({ where: { action: "user.create" } })).toBe(1);
+    expect(await AuditLog.count({ where: { action: "enrollment.grant" } })).toBe(3);
+    expect((await verifyAuditChain()).brokenAt).toBeNull();
+    expect((await checkIntegrity()).filter((p) => p.rowId === nueva.id)).toEqual([]);
+
+    // Cargar la misma lista otra vez: todos los que pasaron ya los tienen
+    const again = await bulk(agent, { rows: rows.slice(0, 3), courses }).expect(201);
+    expect(again.body.rows.map((r: { status: string }) => r.status)).toEqual(["already", "already", "already"]);
+    expect(again.body.emailsQueued).toBe(0);
+  });
+
+  it("valida la lista y los cursos, y pide users:manage", async () => {
+    const { agent } = await staff("admin");
+    const row = { email: "a@test.com", name: "A" };
+    expect((await bulk(agent, { rows: [], courses: ["python"] })).status).toBe(400);
+    expect((await bulk(agent, { rows: [row] })).status).toBe(400);
+    const unknown = await bulk(agent, { rows: [row], courses: ["python", "cobol"] });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error ?? unknown.body.message).toMatch(/cobol/);
+    expect(await User.count({ where: { email: "a@test.com" } })).toBe(0);
+
+    const many = Array.from({ length: 81 }, (_, i) => ({ email: `p${i}@test.com`, name: "P" }));
+    expect((await bulk(agent, { rows: many, courses: ["python"] })).status).toBe(400);
+
+    const { agent: teacher } = await staff("teacher");
+    expect((await bulk(teacher, { rows: [row], courses: ["python"] })).status).toBe(403);
   });
 });

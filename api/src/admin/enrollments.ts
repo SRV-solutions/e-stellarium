@@ -202,3 +202,105 @@ export async function lookupEnrollment(email: string) {
     courseOptions: options.map((p) => ({ key: p.key, name: p.name })),
   };
 }
+
+// ---------- Alta masiva: una lista pegada desde una planilla ----------
+
+// Tope por carga: el plan gratis de Resend manda 100 mails por día, y ese cupo lo comparten los mails
+// del desafío y los de recuperación. Para más, se parte la lista en varios días.
+export const BULK_MAX_ROWS = 80;
+
+export type BulkInput = { rows: { email: string; name: string | null }[]; courses: string[]; dryRun: boolean };
+
+export function parseBulkEnrollment(body: unknown): BulkInput {
+  const { rows, courses, dryRun } = (body ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(rows) || !rows.length) throw new HttpError(400, "Pegá al menos una fila.");
+  if (rows.length > BULK_MAX_ROWS) {
+    throw new HttpError(400, `Hasta ${BULK_MAX_ROWS} por carga (por el límite de mails del día). Partí la lista.`);
+  }
+  if (!Array.isArray(courses) || !courses.length || !courses.every((c) => typeof c === "string")) {
+    throw new HttpError(400, "Elegí al menos un curso.");
+  }
+  return {
+    // Cada fila se valida sola (un error en una no frena a las demás); acá solo se pasa a texto
+    rows: rows.map((r) => {
+      const { email, name } = (r ?? {}) as Record<string, unknown>;
+      return { email: typeof email === "string" ? email : "", name: typeof name === "string" ? name : null };
+    }),
+    courses: [...new Set(courses as string[])],
+    dryRun: dryRun === true,
+  };
+}
+
+// created: cuenta nueva · added: ya tenía cuenta, se le sumó algún curso · already: ya los tenía todos
+export type BulkStatus = "created" | "added" | "already" | "error";
+export type BulkRow = {
+  email: string;
+  name: string | null;
+  status: BulkStatus;
+  added?: string[];
+  message?: string;
+  // Para mandar el mail después (no sale en la respuesta)
+  mail?: { user: User; token: string | null; added: string[]; courses: string[] };
+};
+
+// Qué le pasaría a una fila, sin escribir nada. La vista previa y la carga usan la misma regla
+async function classifyRow(input: NewEnrollment, t?: Transaction): Promise<{ status: BulkStatus; added?: string[]; message?: string }> {
+  const user = await User.findOne({ where: { email: input.email }, transaction: t });
+  if (!user) return input.name ? { status: "created", added: [...input.courses].sort() } : { status: "error", message: "Falta el nombre." };
+  if (user.deletedAt) return { status: "error", message: "Está dado de baja: restauralo primero desde Personas." };
+  const current = await activeCourses(user.id, t);
+  const added = input.courses.filter((k) => !current.includes(k)).sort();
+  return added.length ? { status: "added", added } : { status: "already" };
+}
+
+// Fila por fila, cada una en su transacción (con su bitácora, como el alta de a uno): si una falla, las
+// demás siguen. Con dryRun no escribe nada: es la vista previa del diálogo.
+export async function bulkEnroll(ctx: AuditContext, input: BulkInput): Promise<BulkRow[]> {
+  // Los cursos se validan una vez para toda la lista: si uno no existe, no se carga nada
+  const products = await Product.findAll({ where: { key: input.courses, active: true } });
+  const unknown = input.courses.filter((k) => !products.some((p) => p.key === k));
+  if (unknown.length) throw new HttpError(400, `No existe el curso ${unknown.join(", ")}.`);
+
+  const seen = new Map<string, number>();
+  const results: BulkRow[] = [];
+  for (const [index, raw] of input.rows.entries()) {
+    const base = { email: raw.email.trim(), name: raw.name?.trim() || null };
+    let row: NewEnrollment;
+    try {
+      row = parseNewEnrollment({ ...base, courses: input.courses });
+    } catch (err) {
+      results.push({ ...base, status: "error", message: err instanceof HttpError ? err.message : "Fila inválida." });
+      continue;
+    }
+    const first = seen.get(row.email);
+    if (first !== undefined) {
+      results.push({ ...base, status: "error", message: `Repetido: es el mismo de la fila ${first + 1}.` });
+      continue;
+    }
+    seen.set(row.email, index);
+
+    if (input.dryRun) {
+      results.push({ ...base, ...(await classifyRow(row)) });
+      continue;
+    }
+    try {
+      results.push(
+        await sequelize.transaction(async (t) => {
+          const plan = await classifyRow(row, t);
+          if (plan.status === "error" || plan.status === "already") return { ...base, ...plan };
+          const done = await createEnrollment(t, ctx, row);
+          return {
+            ...base,
+            status: done.created ? "created" : "added",
+            added: done.added,
+            mail: { user: done.user, token: done.token, added: done.added, courses: done.courses },
+          } satisfies BulkRow;
+        })
+      );
+    } catch (err) {
+      if (!(err instanceof HttpError)) console.error("Falló una fila del alta masiva", err);
+      results.push({ ...base, status: "error", message: err instanceof HttpError ? err.message : "No se pudo. Probá de nuevo." });
+    }
+  }
+  return results;
+}

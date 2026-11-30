@@ -44,10 +44,12 @@ import {
 
 import { listStudents, parseStudentFilters, studentDetail } from "../admin/students.js";
 import {
+  bulkEnroll,
   courseNames,
   createEnrollment,
   grantCourse,
   lookupEnrollment,
+  parseBulkEnrollment,
   parseCourseKey,
   parseNewEnrollment,
   resendLink,
@@ -61,6 +63,7 @@ import { getStaffRanking } from "../games/ranking.js";
 import { sendMail } from "../lib/mailer.js";
 import { giftCouponEmail, newCoursesEmail, resetPasswordEmail, welcomeEmail } from "../lib/email.js";
 import { config } from "../config.js";
+import { enqueueMails } from "../lib/mailQueue.js";
 
 export const adminRouter = Router();
 
@@ -314,6 +317,19 @@ adminRouter.post("/admin/enrollments", requireAuth, requirePermission("users:man
   const result = await sequelize.transaction((t) => createEnrollment(t, auditContext(req), input));
   const emailSent = await coursesMail(result.user, result.token, result.added, result.courses);
   res.status(201).json({ userId: result.user.id, created: result.created, courses: result.courses, emailSent });
+});
+
+// Alta masiva: { rows: [{ email, name }], courses, dryRun? }. Responde cómo quedó cada fila (con dryRun,
+// cómo quedaría, sin escribir nada). Los mails salen en segundo plano, de a uno, después de cada commit
+adminRouter.post("/admin/enrollments/bulk", requireAuth, requirePermission("users:manage"), async (req, res) => {
+  const input = parseBulkEnrollment(req.body);
+  const rows = await bulkEnroll(auditContext(req), input);
+  const mails = rows.flatMap(({ mail }) => (mail ? [() => coursesMail(mail.user, mail.token, mail.added, mail.courses)] : []));
+  enqueueMails(mails, "del alta masiva");
+  res.status(input.dryRun ? 200 : 201).json({
+    rows: rows.map(({ mail, ...row }) => row),
+    emailsQueued: mails.length,
+  });
 });
 
 // Darle un curso desde la ficha (o devolvérselo): { course }
