@@ -3,7 +3,7 @@ import { config } from "../config.js";
 import { sendMail } from "../lib/mailer.js";
 import * as mails from "../lib/email.js";
 
-// Manda los 9 mails de la app, con datos de ejemplo, a un email, para ver cómo llegan de verdad
+// Manda los 10 mails de la app, con datos de ejemplo, a un email, para ver cómo llegan de verdad
 // (Gmail, celular...). Usa el mismo envío que la app: con RESEND_API_KEY y MAIL_FROM sale por Resend;
 // sin ellos, por consola. No toca la base de datos.
 const [to] = process.argv.slice(2);
@@ -23,6 +23,7 @@ const samples = [
   mails.couponEmail("Sofía", "Master en Python", "ESTL-PY-7K3QM2", 60, inDays(60)),
   mails.giftCouponEmail("Sofía", "ESTL-RG-4HT9XD", 20, inDays(30)),
   mails.demoCouponEmail("ESTL-DM-6QW2RZ", 25, inDays(1), "https://wearesrv.com"),
+  mails.certificateEmail("Sofía", "Master en Python", 48, `${config.appUrl}/certificado/WS-7KQ4-M9PX`),
   mails.newChallengeEmail("Sofía", "el domingo a las 23:59", `${config.appUrl}/challenges`, `${config.appUrl}/api/unsubscribe?token=ejemplo`),
   mails.challengeBankLowEmail("Master en Python", "fáciles", 12, 3),
   mails.integrityFailEmail([

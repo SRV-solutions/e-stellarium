@@ -202,6 +202,26 @@ export function giftCouponEmail(name: string, code: string, percent: number, exp
   };
 }
 
+// El certificado, a quien lo recibe (si el staff cargó su email). Puede no tener cuenta en E-Stellarium
+export function certificateEmail(name: string, courseName: string, hours: number, url: string) {
+  return {
+    subject: `Tu certificado de ${courseName}`,
+    html: layout({
+      preheader: "Tu certificado ya está publicado.",
+      body:
+        heading(`¡Felicitaciones, ${escapeHtml(name)}!`, "Tu certificado") +
+        paragraph(
+          `Aprobaste el examen de <strong>${escapeHtml(courseName)}</strong> (${hours} ${hours === 1 ? "hora" : "horas"}) y tu certificado ya está publicado.`
+        ) +
+        button("Ver mi certificado", url) +
+        paragraph("Desde esa página lo agregás a tu perfil de LinkedIn con un botón, lo imprimís o copiás el link para compartirlo.") +
+        small("Cualquiera con el link puede comprobar que es auténtico.") +
+        rawLink(url),
+      footer: small("Te lo manda WeAreSRV porque te dio este certificado."),
+    }),
+  };
+}
+
 // Destellos de regalo por el ranking. El motivo lo escribe el staff y se muestra tal cual
 export function prizeEmail(name: string, glints: number, reason: string) {
   return {

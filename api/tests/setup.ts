@@ -17,10 +17,10 @@ beforeEach(async () => {
   await sequelize.query(`
     DELETE FROM role_permissions;
     INSERT INTO role_permissions (role_id, permission_key) VALUES
-      (2, 'content:edit'), (2, 'students:view'),
+      (2, 'content:edit'), (2, 'students:view'), (2, 'certificates:issue'),
       (3, 'content:edit'), (3, 'content:approve'), (3, 'students:view'), (3, 'challenges:manage'),
       (3, 'economy:edit'), (3, 'users:manage'), (3, 'coupons:manage'),
-      (3, 'ranking:view'), (3, 'ranking:award');
+      (3, 'ranking:view'), (3, 'ranking:award'), (3, 'certificates:issue'), (3, 'certificates:manage');
   `);
   // La temporada vuelve a la primera (el TRUNCATE de users vacía seasons por la clave foránea)
   await sequelize.query(`

@@ -66,7 +66,7 @@ describe("POST /admin/audit/:id/revert", () => {
 
     const res = await agent.post(`/admin/audit/${(await lastLog("role.update")).id}/revert`);
     expect(res.status).toBe(200);
-    expect(res.body.result.permissions).toEqual(["content:edit", "students:view"]);
+    expect(res.body.result.permissions).toEqual(["content:edit", "students:view", "certificates:issue"]);
     expect(await can(teacher, "coupons:manage")).toBe(false);
     expect(await can(teacher, "content:edit")).toBe(true);
   });

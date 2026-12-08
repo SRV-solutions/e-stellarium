@@ -61,7 +61,19 @@ import { challengesOverview } from "../admin/challenges.js";
 import { awardPrizes, closeSeason, listSeasons, parseNewPrize, parseRankingQuery, parseSeasonClose } from "../admin/ranking.js";
 import { getStaffRanking } from "../games/ranking.js";
 import { sendMail } from "../lib/mailer.js";
-import { giftCouponEmail, newCoursesEmail, resetPasswordEmail, welcomeEmail } from "../lib/email.js";
+import { certificateEmail, giftCouponEmail, newCoursesEmail, resetPasswordEmail, welcomeEmail } from "../lib/email.js";
+import {
+  issueCertificate,
+  listCertificates,
+  parseCertificateFilters,
+  parseCertificateInput,
+  parseRevokeReason,
+  restoreCertificate,
+  revokeCertificate,
+  staffView,
+  updateCertificate,
+  type CertificateScope,
+} from "../admin/certificates.js";
 import { config } from "../config.js";
 import { enqueueMails } from "../lib/mailQueue.js";
 
@@ -395,6 +407,61 @@ adminRouter.delete("/admin/coupons/:id", requireAuth, requirePermission("coupons
   const reason = parseReason(req.body?.reason);
   await sequelize.transaction((t) => voidCoupon(t, auditContext(req), id, reason));
   res.json({ voided: true });
+});
+
+// ---------- Certificados (certificates:issue; con certificates:manage, los de todos) ----------
+
+async function certificateScope(req: Request): Promise<CertificateScope> {
+  return { actorId: req.user!.id, manage: await can(req.user!, "certificates:manage") };
+}
+
+function certificateIdParam(req: Request): string {
+  const id = req.params.id;
+  if (!isUuid(id)) throw new HttpError(404, "No existe ese certificado.");
+  return id;
+}
+
+const issuers = requireAnyPermission("certificates:issue", "certificates:manage");
+
+// La lista (?q=, ?status=all|live|revoked, ?offset=): el docente ve los suyos. Trae los cursos para sugerir
+adminRouter.get("/admin/certificates", requireAuth, issuers, async (req, res) => {
+  res.json(await listCertificates(await certificateScope(req), parseCertificateFilters(req.query as Record<string, unknown>)));
+});
+
+// Da un certificado: { studentName, courseName, hours, issuedOn, dni?, email? }. Con email, el mail sale después del commit
+adminRouter.post("/admin/certificates", requireAuth, issuers, async (req, res) => {
+  const input = parseCertificateInput(req.body);
+  const certificate = await sequelize.transaction((t) => issueCertificate(t, auditContext(req), input));
+  const url = `${config.appUrl}/certificado/${certificate.code}`;
+  const emailSent = certificate.email
+    ? await trySend(certificate.email, certificateEmail(certificate.studentName, certificate.courseName, certificate.hours, url))
+    : null;
+  res.status(201).json({ certificate: staffView(certificate), url, emailSent });
+});
+
+// Lo corrige (los mismos campos; el código no cambia). No manda mail
+adminRouter.patch("/admin/certificates/:id", requireAuth, issuers, async (req, res) => {
+  const id = certificateIdParam(req);
+  const input = parseCertificateInput(req.body);
+  const scope = await certificateScope(req);
+  const { certificate } = await sequelize.transaction((t) => updateCertificate(t, auditContext(req), id, scope, input));
+  res.json({ certificate: staffView(certificate) });
+});
+
+// Lo revoca: { reason }
+adminRouter.post("/admin/certificates/:id/revoke", requireAuth, issuers, async (req, res) => {
+  const id = certificateIdParam(req);
+  const reason = parseRevokeReason(req.body?.reason);
+  const scope = await certificateScope(req);
+  const certificate = await sequelize.transaction((t) => revokeCertificate(t, auditContext(req), id, scope, reason));
+  res.json({ certificate: staffView(certificate) });
+});
+
+// Lo reactiva (solo certificates:manage)
+adminRouter.post("/admin/certificates/:id/restore", requireAuth, requirePermission("certificates:manage"), async (req, res) => {
+  const id = certificateIdParam(req);
+  const certificate = await sequelize.transaction((t) => restoreCertificate(t, auditContext(req), id));
+  res.json({ certificate: staffView(certificate) });
 });
 
 // ---------- Desafíos (challenges:manage) ----------

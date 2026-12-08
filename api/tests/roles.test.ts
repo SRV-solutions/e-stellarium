@@ -23,10 +23,11 @@ describe("roles y permisos", () => {
     expect(await permissionsOf(user)).toEqual([]);
 
     await setRole(user, "teacher");
-    expect((await permissionsOf(user)).sort()).toEqual(["content:edit", "students:view"]);
+    expect((await permissionsOf(user)).sort()).toEqual(["certificates:issue", "content:edit", "students:view"]);
 
     await setRole(user, "admin");
     expect(await can(user, "coupons:manage")).toBe(true);
+    expect(await can(user, "certificates:manage")).toBe(true);
     expect(await can(user, "roles:manage")).toBe(false);
     expect(await can(user, "audit:view")).toBe(false);
 

@@ -48,7 +48,7 @@ describe("PATCH /admin/roles/:key", () => {
       actorId: user.id,
       targetType: "role",
       targetId: "teacher",
-      before: { permissions: ["content:edit", "students:view"] },
+      before: { permissions: ["content:edit", "students:view", "certificates:issue"] },
       after: { permissions: ["content:approve", "students:view"] },
       reversible: true,
     });
@@ -56,7 +56,7 @@ describe("PATCH /admin/roles/:key", () => {
 
   it("si la lista es la misma no registra nada", async () => {
     const { agent } = await staff("super@test.com", "super_admin");
-    await agent.patch("/admin/roles/teacher").send({ permissions: ["content:edit", "students:view"] }).expect(200);
+    await agent.patch("/admin/roles/teacher").send({ permissions: ["content:edit", "students:view", "certificates:issue"] }).expect(200);
     expect(await AuditLog.count({ where: { action: "role.update" } })).toBe(0);
   });
 

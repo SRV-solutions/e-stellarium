@@ -28,6 +28,14 @@ import {
 import { activeCourses, setStudentCourses } from "./enrollments.js";
 import { couponVoided, unvoidCoupon, voidCoupon } from "./coupons.js";
 import { currentPrizeGlints, undoPrizeGlints } from "./ranking.js";
+import {
+  certificateFields,
+  certificateRevoked,
+  restoreCertificate,
+  revokeCertificate,
+  updateCertificate,
+  type CertificateFields,
+} from "./certificates.js";
 
 // Dar y sacar cursos se revierten igual: el alumno vuelve a tener los cursos que tenía antes
 const coursesReverter = (): Reverter => ({
@@ -71,6 +79,30 @@ const REVERTERS: Record<string, Reverter> = {
     current: (t, log) => couponVoided(t, log.targetId!),
     compared: (log) => ({ before: log.before, after: { voided: (log.after as Values).voided } }),
     undo: (t, ctx, log) => unvoidCoupon(t, ctx, log.targetId!, log.id),
+  },
+  // Una corrección vuelve los campos a como estaban (el DNI no: no se guarda en la bitácora)
+  "certificate.update": {
+    current: (t, log) => certificateFields(t, log.targetId!, Object.keys(log.before as Values)),
+    compared: (log) => ({
+      before: log.before,
+      after: Object.fromEntries(Object.entries(log.after as Values).filter(([k]) => k !== "dniChanged")),
+    }),
+    undo: (t, ctx, log) =>
+      updateCertificate(t, ctx, log.targetId!, null, log.before as CertificateFields, { revertsId: log.id }),
+  },
+  // Revocar y reactivar se revierten entre sí (se compara sin el motivo)
+  "certificate.revoke": {
+    current: (t, log) => certificateRevoked(t, log.targetId!),
+    compared: () => ({ before: { revoked: false }, after: { revoked: true } }),
+    undo: (t, ctx, log) => restoreCertificate(t, ctx, log.targetId!, { revertsId: log.id }),
+  },
+  "certificate.restore": {
+    current: (t, log) => certificateRevoked(t, log.targetId!),
+    compared: () => ({ before: { revoked: true }, after: { revoked: false } }),
+    undo: (t, ctx, log) =>
+      revokeCertificate(t, ctx, log.targetId!, null, ((log.before as Values).reason as string) ?? "Se revirtió desde la bitácora", {
+        revertsId: log.id,
+      }),
   },
   // Un premio de destellos se saca si el alumno todavía los tiene (si ya gastó, 409)
   "ranking.glints_award": {

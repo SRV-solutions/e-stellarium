@@ -70,7 +70,7 @@ export async function listAudit(filters: AuditFilters) {
     reverted_by: number | null;
   }>(
     `SELECT a.id, a.created_at, a.actor_id, u.name AS actor_name, u.email AS actor_email, a.ip, a.action,
-            a.target_type, a.target_id, COALESCE(tu.name, tr.name, ts.name, left(tq.prompt, 80), tc.code, tse.name) AS target_name, a.before, a.after, a.reversible, a.reverts_id, r.id AS reverted_by
+            a.target_type, a.target_id, COALESCE(tu.name, tr.name, ts.name, left(tq.prompt, 80), tc.code, tse.name, tce.student_name || ' · ' || tce.code) AS target_name, a.before, a.after, a.reversible, a.reverts_id, r.id AS reverted_by
        FROM audit_logs a
        LEFT JOIN users u ON u.id = a.actor_id
        LEFT JOIN audit_logs r ON r.reverts_id = a.id
@@ -81,6 +81,7 @@ export async function listAudit(filters: AuditFilters) {
        LEFT JOIN questions tq ON a.target_type = 'question' AND tq.id::text = a.target_id
        LEFT JOIN coupons tc ON a.target_type = 'coupon' AND tc.id::text = a.target_id
        LEFT JOIN seasons tse ON a.target_type = 'season' AND tse.id::text = a.target_id
+       LEFT JOIN certificates tce ON a.target_type = 'certificate' AND tce.id::text = a.target_id
       WHERE (:actor::text IS NULL
              OR (:actor = 'system' AND a.actor_id IS NULL)
              OR (:actor <> 'system' AND a.actor_id::text = :actor))

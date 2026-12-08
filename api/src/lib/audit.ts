@@ -26,6 +26,10 @@ export type AuditAction =
   | "challenge.update" // el horario y la receta de los desafíos (settings challenge.*)
   | "coupon.issue" // un cupón de regalo emitido a mano
   | "coupon.void" // un cupón anulado
+  | "certificate.issue" // un certificado dado (no reversible: se revoca)
+  | "certificate.update" // corregido (sin el número de DNI: solo si cambió)
+  | "certificate.revoke" // revocado: la URL dice que no vale
+  | "certificate.restore" // reactivado
   | "ranking.glints_award" // destellos de regalo a alguien del ranking
   | "ranking.season_close" // cierra la temporada y arranca otra (no reversible)
   | "audit.revert"
