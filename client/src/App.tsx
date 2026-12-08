@@ -13,6 +13,7 @@ import { ExamPage } from "./pages/ExamPage/ExamPage";
 import { ReviewPage } from "./pages/ReviewPage/ReviewPage";
 import { PracticePage } from "./pages/PracticePage/PracticePage";
 import { DemoPage } from "./pages/DemoPage/DemoPage";
+import { CertificatePage } from "./pages/CertificatePage/CertificatePage";
 import { ChallengesPage } from "./pages/ChallengesPage/ChallengesPage";
 import { RankingPage } from "./pages/RankingPage/RankingPage";
 import { ShopPage } from "./pages/ShopPage/ShopPage";
@@ -40,6 +41,8 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           {/* La demo es para invitados: sin sesión */}
           <Route path="/demo" element={<DemoPage />} />
+          {/* El certificado se ve sin sesión: es el link que el alumno comparte */}
+          <Route path="/certificado/:code" element={<CertificatePage />} />
           <Route
             path="/constellations"
             element={
