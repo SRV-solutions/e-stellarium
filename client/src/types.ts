@@ -15,7 +15,9 @@ export type Permission =
   | "roles:manage"
   | "ranking:view"
   | "ranking:award"
-  | "ranking:reset";
+  | "ranking:reset"
+  | "certificates:issue"
+  | "certificates:manage";
 
 export type User = {
   id: string;

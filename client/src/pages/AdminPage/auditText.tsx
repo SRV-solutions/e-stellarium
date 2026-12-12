@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { PERMISSION_NAMES, ROLE_NAMES } from "../../lib/permissions";
 import { formatItemField, formatSetting, ITEM_FIELD_NAMES, SETTING_NAMES } from "../../lib/economy";
+import { CERTIFICATE_FIELD_NAMES, formatCertificateField } from "../../lib/certificates";
 import type { AuditEntry, Permission, RoleKey } from "../../types";
 
 // Cómo se cuenta cada registro de la bitácora en español. La API manda la acción y el antes y el
@@ -26,6 +27,10 @@ export const ACTION_FILTERS: { value: string; label: string }[] = [
   { value: "user.password_set", label: "Contraseñas cambiadas" },
   { value: "coupon.issue", label: "Cupones emitidos" },
   { value: "coupon.void", label: "Cupones anulados" },
+  { value: "certificate.issue", label: "Certificados dados" },
+  { value: "certificate.update", label: "Certificados corregidos" },
+  { value: "certificate.revoke", label: "Certificados revocados" },
+  { value: "certificate.restore", label: "Certificados reactivados" },
   { value: "challenge.update", label: "Cambios en los desafíos" },
   { value: "ranking.glints_award", label: "Premios del ranking" },
   { value: "ranking.season_close", label: "Temporadas cerradas" },
@@ -49,6 +54,11 @@ function questionState(v: Values) {
   const name = STATUS_NAMES[v!.status as string] ?? String(v!.status);
   return typeof v!.version === "number" ? `${name} (v${v!.version})` : name;
 }
+
+// Un certificado: revocado o no (revocar, reactivar) y sus campos (corregir)
+const isRevoked = (v: Values) => !!v && typeof v.revoked === "boolean";
+const isCertificateFields = (v: Values) =>
+  !!v && Object.keys(v).length > 0 && Object.keys(v).every((k) => k in CERTIFICATE_FIELD_NAMES || k === "dniChanged");
 
 const roleOf = (v: Values) => (v?.role as RoleKey | undefined) ?? null;
 const permissionsOf = (v: Values) => (v?.permissions as Permission[] | undefined) ?? null;
@@ -119,6 +129,14 @@ export function sentence(entry: AuditEntry, target: ReactNode): ReactNode {
       );
     case "coupon.void":
       return <>anuló el cupón {target}</>;
+    case "certificate.issue":
+      return <>le dio un certificado a {target}</>;
+    case "certificate.update":
+      return <>corrigió el certificado de {target}</>;
+    case "certificate.revoke":
+      return <>revocó el certificado de {target}</>;
+    case "certificate.restore":
+      return <>reactivó el certificado de {target}</>;
     case "ranking.glints_award":
       return <>le regaló {String(entry.after?.glints)} destellos del ranking a {target}</>;
     case "ranking.season_close":
@@ -155,6 +173,8 @@ export function sentence(entry: AuditEntry, target: ReactNode): ReactNode {
 // Cómo quedó lo revertido: la reversión guarda en "after" el valor al que volvió
 function revertResult(entry: AuditEntry) {
   if (entry.after && typeof entry.after.voided === "boolean") return entry.after.voided ? "queda anulado" : "vuelve a servir";
+  if (isRevoked(entry.after)) return entry.after!.revoked ? "queda revocado" : "vuelve a valer";
+  if (isCertificateFields(entry.after)) return "vuelve a como estaba";
   if (coursesOf(entry.after)) return "vuelve a sus cursos anteriores";
   if (isQuestionState(entry.after)) {
     const after = entry.after!;
@@ -208,6 +228,31 @@ export function changeOf(entry: AuditEntry): Change {
   }
   if (entry.action === "coupon.void" && entry.after) {
     return { kind: "values", rows: [{ label: "Motivo", was: null, now: String(entry.after.reason ?? "") }] };
+  }
+  // Un certificado: lo que se dio, lo corregido (el DNI sin el número) o el motivo de la baja
+  if (entry.action === "certificate.issue" && entry.after) {
+    const after = entry.after;
+    const rows = ["courseName", "hours", "issuedOn", "email"].map((f) => ({
+      label: CERTIFICATE_FIELD_NAMES[f],
+      was: null,
+      now: formatCertificateField(f, after[f]),
+    }));
+    rows.push({ label: "DNI", was: null, now: after.hasDni ? "Cargado" : "Sin DNI" });
+    return { kind: "values", rows };
+  }
+  if (entry.action === "certificate.revoke" && entry.after) {
+    return { kind: "values", rows: [{ label: "Motivo", was: null, now: String(entry.after.reason ?? "") }] };
+  }
+  if (isCertificateFields(entry.after)) {
+    const rows = Object.keys(entry.after!)
+      .filter((f) => f !== "dniChanged")
+      .map((f) => ({
+        label: CERTIFICATE_FIELD_NAMES[f],
+        was: entry.before?.[f] === undefined ? null : formatCertificateField(f, entry.before[f]),
+        now: formatCertificateField(f, entry.after![f]),
+      }));
+    if (entry.after!.dniChanged) rows.push({ label: "DNI", was: null, now: "Cambió" });
+    return { kind: "values", rows };
   }
   // Los cursos de un docente: + sumados, − sacados
   const coursesWas = coursesOf(entry.before);
@@ -278,6 +323,13 @@ export function describeValue(value: Values): string {
   if (courses) return courses.length ? courses.join(", ") : "Ningún curso";
   if (isQuestionState(value)) return questionState(value);
   if (value && typeof value.voided === "boolean") return value.voided ? "Anulado" : "Vigente";
+  if (isRevoked(value)) return value!.revoked ? "Revocado" : "Vigente";
+  if (isCertificateFields(value)) {
+    return Object.entries(value!)
+      .filter(([field]) => field !== "dniChanged")
+      .map(([field, v]) => `${CERTIFICATE_FIELD_NAMES[field]}: ${formatCertificateField(field, v)}`)
+      .join(" · ");
+  }
   if (isSettings(value)) {
     return Object.entries(value!)
       .map(([key, v]) => `${SETTING_NAMES[key].name}: ${formatSetting(key, v)}`)
@@ -305,6 +357,11 @@ export function revertOutcome(entry: AuditEntry): string {
   }
   if (entry.action === "coupon.issue") return `El cupón ${name} se anula. No se puede si ya se usó.`;
   if (entry.action === "coupon.void") return `El cupón ${name} vuelve a servir.`;
+  if (entry.action === "certificate.update") {
+    return `El certificado vuelve a: ${describeValue(entry.before)}. El DNI no se toca. No se puede si está revocado.`;
+  }
+  if (entry.action === "certificate.revoke") return `El certificado de ${name} vuelve a valer.`;
+  if (entry.action === "certificate.restore") return `El certificado de ${name} se vuelve a revocar, con el motivo de antes.`;
   if (entry.action === "ranking.glints_award") {
     return `A ${name} se le sacan los ${String(entry.after?.glints)} destellos. No se puede si ya gastó parte.`;
   }

@@ -25,6 +25,7 @@ import { RolesPage } from "./pages/AdminPage/RolesPage";
 import { EconomyPage } from "./pages/AdminPage/EconomyPage";
 import { StudentsPage } from "./pages/AdminPage/StudentsPage";
 import { CouponsPage } from "./pages/AdminPage/CouponsPage";
+import { CertificatesPage } from "./pages/AdminPage/CertificatesPage";
 import { AdminChallengesPage } from "./pages/AdminPage/ChallengesPage";
 import { ContentPage } from "./pages/AdminPage/ContentPage";
 import { QuestionPage } from "./pages/AdminPage/QuestionPage";
@@ -170,6 +171,14 @@ export default function App() {
               element={
                 <ProtectedRoute anyOf={["coupons:manage"]}>
                   <CouponsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="certificates"
+              element={
+                <ProtectedRoute anyOf={["certificates:issue", "certificates:manage"]}>
+                  <CertificatesPage />
                 </ProtectedRoute>
               }
             />

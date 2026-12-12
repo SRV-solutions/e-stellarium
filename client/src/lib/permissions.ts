@@ -13,6 +13,7 @@ export const ADMIN_SECTIONS: { to: string; label: string; permissions: Permissio
   { to: "/admin/economy", label: "Economía", permissions: ["economy:edit"] },
   { to: "/admin/students", label: "Alumnos", permissions: ["students:view"] },
   { to: "/admin/coupons", label: "Cupones", permissions: ["coupons:manage"] },
+  { to: "/admin/certificates", label: "Certificados", permissions: ["certificates:issue", "certificates:manage"] },
   { to: "/admin/challenges", label: "Desafíos", permissions: ["challenges:manage"] },
   { to: "/admin/ranking", label: "Ranking", permissions: ["ranking:view"] },
 ];
@@ -42,6 +43,13 @@ export const PERMISSION_GROUPS: { name: string; items: { key: Permission; detail
       { key: "students:view", detail: "Su progreso en las constelaciones" },
       { key: "users:manage", detail: "Altas manuales, asignar y sacar cursos" },
       { key: "coupons:manage", detail: "Emitir y anular cupones a mano" },
+    ],
+  },
+  {
+    name: "Certificados",
+    items: [
+      { key: "certificates:issue", detail: "Darlos, y corregir o revocar los propios" },
+      { key: "certificates:manage", detail: "Ver, corregir, revocar y reactivar todos" },
     ],
   },
   {
@@ -85,4 +93,6 @@ export const PERMISSION_NAMES: Record<Permission, string> = {
   "ranking:view": "Ver el ranking",
   "ranking:award": "Premiar en el ranking",
   "ranking:reset": "Cerrar temporada",
+  "certificates:issue": "Dar certificados",
+  "certificates:manage": "Todos los certificados",
 };

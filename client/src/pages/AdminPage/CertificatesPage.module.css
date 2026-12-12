@@ -1,0 +1,212 @@
+/* Lo propio de Certificados. Lo compartido: el buscador y la lista (PeoplePage.module.css), los botones
+   (PersonCard.module.css) y la cabecera, los diálogos y sus campos (CouponsPage.module.css) */
+.row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1.3fr) minmax(0, 1.2fr) 60px 100px 236px;
+  gap: 16px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+li.row:hover {
+  background: color-mix(in srgb, var(--night-2) 45%, transparent);
+}
+
+.colhead {
+  padding-top: 0;
+  padding-bottom: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--placeholder);
+}
+
+.code {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.code small,
+.who small {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--placeholder);
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.course {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.hours {
+  font-family: var(--mono);
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.status {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--mint);
+}
+
+.revoked {
+  color: var(--coral);
+}
+
+.revoked .dot {
+  background: var(--coral);
+}
+
+.off .code,
+.off .who {
+  color: var(--placeholder);
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 122, 107, 0.5);
+}
+
+.act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sm {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+/* Angosto: cada certificado en tres renglones (quién y estado; curso y horas; código y botones) */
+@media (max-width: 1100px) {
+  .colhead {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "who status" "course hours" "code act";
+    gap: 6px 16px;
+    padding: 14px 12px;
+  }
+
+  .who { grid-area: who; }
+  .status { grid-area: status; justify-self: end; }
+  .course { grid-area: course; }
+  .hours { grid-area: hours; text-align: right; }
+  .code { grid-area: code; align-self: end; }
+  .act { grid-area: act; align-self: end; }
+}
+
+@media (max-width: 560px) {
+  .row {
+    grid-template-areas: "who status" "course hours" "code code" "act act";
+  }
+
+  .act {
+    justify-content: flex-start;
+    margin-top: 4px;
+  }
+}
+
+/* ---------- El diálogo de emitir y corregir ---------- */
+.wide {
+  width: min(980px, calc(100vw - 32px));
+}
+
+.wide [disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.issue {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+}
+
+.side > span {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--placeholder);
+}
+
+.optional {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--placeholder);
+}
+
+.problem {
+  color: var(--coral) !important;
+}
+
+/* El link del certificado recién dado, para copiarlo */
+.link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--mint);
+  border-radius: 12px;
+}
+
+.link code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.link button {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+@media (max-width: 820px) {
+  .issue {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+    order: -1;
+  }
+}
