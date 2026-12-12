@@ -1,24 +1,15 @@
-import { useEffect, type Ref } from "react";
+import type { Ref } from "react";
+// Las tipografías de la plantilla de wearesrv.com, servidas por la propia app (no por Google Fonts):
+// así el PDF siempre las puede meter en la foto. El navegador baja cada archivo solo si se usa
+import "@fontsource/orbitron/latin-700.css";
+import "@fontsource/orbitron/latin-800.css";
+import "@fontsource/orbitron/latin-900.css";
+import "@fontsource/montserrat/latin-400.css";
+import "@fontsource/montserrat/latin-600.css";
+import "@fontsource/great-vibes/latin-400.css";
 import logo from "../../assets/logo-srv.png";
 import { hoursText, longDate } from "../../lib/certificates";
 import styles from "./Certificate.module.css";
-
-// Las tipografías del certificado (las de la plantilla de wearesrv.com). Se piden solo cuando se
-// dibuja uno, para no cargarlas en el resto de la app
-const FONTS_ID = "certificate-fonts";
-const FONTS_URL =
-  "https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Montserrat:wght@400;600&family=Great+Vibes&display=swap";
-
-function useCertificateFonts() {
-  useEffect(() => {
-    if (document.getElementById(FONTS_ID)) return;
-    const link = document.createElement("link");
-    link.id = FONTS_ID;
-    link.rel = "stylesheet";
-    link.href = FONTS_URL;
-    document.head.appendChild(link);
-  }, []);
-}
 
 type Props = {
   code: string;
@@ -34,7 +25,6 @@ type Props = {
 // Se usa en la página pública y en el diálogo del panel (cómo queda mientras se escribe).
 // Mide todo en cqw (porcentaje del ancho), así se ve igual de grande en el celular, en el panel y al imprimir
 export function Certificate({ code, studentName, courseName, hours, issuedOn, revoked = false, ref }: Props) {
-  useCertificateFonts();
   return (
     <div className={styles.wrap} ref={ref}>
       <div className={`${styles.frame} ${revoked ? styles.revoked : ""}`}>
