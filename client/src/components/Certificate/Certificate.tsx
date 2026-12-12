@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type Ref } from "react";
 import logo from "../../assets/logo-srv.png";
 import { hoursText, longDate } from "../../lib/certificates";
 import styles from "./Certificate.module.css";
@@ -27,15 +27,16 @@ type Props = {
   hours: number;
   issuedOn: string;
   revoked?: boolean;
+  ref?: Ref<HTMLDivElement>; // la página pública lo usa para sacar el PDF
 };
 
 // El certificado: la plantilla de wearesrv.com/certificates con la carga horaria y la fecha, sin DNI ni nota.
 // Se usa en la página pública y en el diálogo del panel (cómo queda mientras se escribe).
 // Mide todo en cqw (porcentaje del ancho), así se ve igual de grande en el celular, en el panel y al imprimir
-export function Certificate({ code, studentName, courseName, hours, issuedOn, revoked = false }: Props) {
+export function Certificate({ code, studentName, courseName, hours, issuedOn, revoked = false, ref }: Props) {
   useCertificateFonts();
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} ref={ref}>
       <div className={`${styles.frame} ${revoked ? styles.revoked : ""}`}>
         <div className={styles.canvas}>
           <img className={styles.logo} src={logo} alt="WeAreSRV" />

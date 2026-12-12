@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { api, ApiError } from "../../lib/api";
 import { certificateUrl, linkedinUrl, longDate, type PublicCertificate } from "../../lib/certificates";
+import { downloadCertificatePdf } from "../../lib/certificatePdf";
 import { Certificate } from "../../components/Certificate/Certificate";
 import { Cosmos } from "../../components/Cosmos/Cosmos";
 import logo from "../../assets/logo-srv.png";
@@ -29,6 +30,8 @@ export function CertificatePage() {
   const { code = "" } = useParams();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const certificateRef = useRef<HTMLDivElement>(null);
   useNoIndex();
 
   useEffect(() => {
@@ -61,6 +64,19 @@ export function CertificatePage() {
       setTimeout(() => setCopied(false), 1500);
     } catch {
       // Sin permiso para el portapapeles: el link está en la barra del navegador
+    }
+  }
+
+  async function download(c: PublicCertificate) {
+    if (!certificateRef.current || downloading) return;
+    setDownloading(true);
+    try {
+      await document.fonts.ready; // que la foto no salga con la letra de reemplazo
+      await downloadCertificatePdf(certificateRef.current, c.code);
+    } catch {
+      // Si falla (un navegador viejo), queda Imprimir → Guardar como PDF
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -145,6 +161,17 @@ export function CertificatePage() {
                     </svg>
                     {copied ? "Copiado" : "Copiar link"}
                   </button>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    onClick={() => download(state.certificate)}
+                    disabled={downloading}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 4v11M7 10.5l5 5 5-5M5 19h14" />
+                    </svg>
+                    {downloading ? "Preparando…" : "Descargar PDF"}
+                  </button>
                   <button type="button" className={styles.btn} onClick={() => window.print()}>
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z" />
@@ -155,7 +182,7 @@ export function CertificatePage() {
               </div>
             )}
 
-            <Certificate {...state.certificate} revoked={state.certificate.revokedAt !== null} />
+            <Certificate ref={certificateRef} {...state.certificate} revoked={state.certificate.revokedAt !== null} />
             <p className={styles.note}>
               Cualquiera con este link puede comprobar que el certificado es auténtico. No muestra el DNI ni el email.
             </p>
