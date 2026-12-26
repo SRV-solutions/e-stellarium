@@ -56,6 +56,22 @@
   word-break: break-all;
 }
 
+/* "Corregir", al lado del email */
+.fix {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--orange);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.fix:hover {
+  text-decoration: underline;
+}
+
 .facts {
   display: grid;
   grid-template-columns: auto 1fr;

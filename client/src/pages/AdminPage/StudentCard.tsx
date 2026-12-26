@@ -8,6 +8,7 @@ import { levelFor } from "../../lib/levels";
 import { can } from "../../lib/permissions";
 import type { StudentCourse, StudentDetail } from "../../types";
 import { initials } from "./auditText";
+import { EmailDialog } from "./EmailDialog";
 import { dayMonth, firstName, lastPlayed, shortName } from "./people";
 import person from "./PersonCard.module.css";
 import styles from "./StudentCard.module.css";
@@ -149,6 +150,7 @@ export function StudentCard({ id, onClose, onChanged }: Props) {
   const [journey, setJourney] = useState<StudentCourse | null>(null);
   const [revoking, setRevoking] = useState<StudentCourse | null>(null);
   const [resending, setResending] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
   const [give, setGive] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,11 +169,11 @@ export function StudentCard({ id, onClose, onChanged }: Props) {
   // Escape cierra la ficha, salvo que haya un diálogo abierto (ese se cierra solo)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !journey && !revoking && !resending) onClose();
+      if (event.key === "Escape" && !journey && !revoking && !resending && !editingEmail) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [journey, revoking, resending, onClose]);
+  }, [journey, revoking, resending, editingEmail, onClose]);
 
   async function act(path: string, method: string, body: object | undefined, message: (r: { emailSent?: boolean }) => string) {
     setBusy(true);
@@ -216,7 +218,14 @@ export function StudentCard({ id, onClose, onChanged }: Props) {
         <Avatar alias={initials(student.name)} frame={null} size={64} />
         <div>
           <h2>{student.name}</h2>
-          <p>{student.email}</p>
+          <p>
+            {student.email}
+            {manage && !gone && (
+              <button type="button" className={person.fix} onClick={() => setEditingEmail(true)}>
+                Corregir
+              </button>
+            )}
+          </p>
           <p>
             En el ranking: <strong>{student.alias}</strong>
           </p>
@@ -429,6 +438,19 @@ export function StudentCard({ id, onClose, onChanged }: Props) {
           )}
         </section>
       )}
+
+      <EmailDialog
+        open={editingEmail}
+        userId={student.id}
+        name={name}
+        email={student.email}
+        onClose={() => setEditingEmail(false)}
+        onDone={(message) => {
+          setEditingEmail(false);
+          setReloads((n) => n + 1);
+          onChanged(message);
+        }}
+      />
 
       {journey && <JourneyDialog student={student} course={journey} onClose={() => setJourney(null)} />}
 

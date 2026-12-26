@@ -7,6 +7,7 @@ import { api, ApiError } from "../../lib/api";
 import { can } from "../../lib/permissions";
 import type { PersonDetail, RoleInfo, RoleKey } from "../../types";
 import { initials } from "./auditText";
+import { EmailDialog } from "./EmailDialog";
 import { dayMonth, firstName, lastPlayed, ROLE_NAMES, ROLE_ORDER, roleSummary, streakNote } from "./people";
 import styles from "./PersonCard.module.css";
 
@@ -35,6 +36,7 @@ export function PersonCard({ id, roles, meId, onClose, onChanged }: Props) {
   const [teach, setTeach] = useState<string[] | null>(null); // los cursos tildados y todavía sin guardar
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRole, setConfirmRole] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,11 +54,11 @@ export function PersonCard({ id, roles, meId, onClose, onChanged }: Props) {
   // Escape cierra la ficha (si no está abierto el diálogo de la baja, que se cierra solo)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !confirmDelete && !confirmRole) onClose();
+      if (event.key === "Escape" && !confirmDelete && !confirmRole && !editingEmail) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [confirmDelete, confirmRole, onClose]);
+  }, [confirmDelete, confirmRole, editingEmail, onClose]);
 
   // Cambiar el rol, dar de baja o restaurar: los tres siguen el mismo camino
   async function act(path: string, method: string, body: object | undefined, message: string) {
@@ -107,7 +109,15 @@ export function PersonCard({ id, roles, meId, onClose, onChanged }: Props) {
         <Avatar alias={initials(person.name)} frame={null} size={64} />
         <div>
           <h2>{person.name}</h2>
-          <p>{person.email}</p>
+          <p>
+            {person.email}
+            {/* El tuyo no: lo cambia otro super admin. El del staff lo frena la API si no tenés roles:manage */}
+            {!self && !gone && can(user, "users:manage") && (
+              <button type="button" className={styles.fix} onClick={() => setEditingEmail(true)}>
+                Corregir
+              </button>
+            )}
+          </p>
         </div>
       </div>
 
@@ -292,6 +302,19 @@ export function PersonCard({ id, roles, meId, onClose, onChanged }: Props) {
           )}
         </section>
       )}
+
+      <EmailDialog
+        open={editingEmail}
+        userId={person.id}
+        name={name}
+        email={person.email}
+        onClose={() => setEditingEmail(false)}
+        onDone={(message) => {
+          setEditingEmail(false);
+          setReloads((n) => n + 1);
+          onChanged(message);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmRole && pick !== null}

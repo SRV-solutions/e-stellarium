@@ -12,6 +12,7 @@ export const ACTION_FILTERS: { value: string; label: string }[] = [
   { value: "role.update", label: "Cambios de permisos" },
   { value: "user.delete", label: "Bajas" },
   { value: "user.restore", label: "Restauraciones" },
+  { value: "user.email_update", label: "Cambios de email" },
   { value: "economy.update", label: "Cambios en la economía" },
   { value: "shop.update", label: "Cambios en la tienda" },
   { value: "shop.create", label: "Agregados a la tienda" },
@@ -103,6 +104,8 @@ export function sentence(entry: AuditEntry, target: ReactNode): ReactNode {
       return <>dio de baja a {target}</>;
     case "user.restore":
       return <>restauró a {target}</>;
+    case "user.email_update":
+      return <>le corrigió el email a {target}</>;
     case "economy.update":
       return "cambió la economía";
     case "shop.update":
@@ -170,8 +173,16 @@ export function sentence(entry: AuditEntry, target: ReactNode): ReactNode {
   }
 }
 
+// El email de una cuenta (registros de un usuario con { email }). Va antes que los campos del certificado,
+// que también tienen email
+function userEmailOf(entry: AuditEntry, value: Values): string | null {
+  return entry.target?.type === "user" && typeof value?.email === "string" ? value.email : null;
+}
+
 // Cómo quedó lo revertido: la reversión guarda en "after" el valor al que volvió
 function revertResult(entry: AuditEntry) {
+  const email = userEmailOf(entry, entry.after);
+  if (email) return `vuelve a entrar con ${email}`;
   if (entry.after && typeof entry.after.voided === "boolean") return entry.after.voided ? "queda anulado" : "vuelve a servir";
   if (isRevoked(entry.after)) return entry.after!.revoked ? "queda revocado" : "vuelve a valer";
   if (isCertificateFields(entry.after)) return "vuelve a como estaba";
@@ -206,6 +217,10 @@ export type Change =
   | null;
 
 export function changeOf(entry: AuditEntry): Change {
+  // El email de una cuenta: el de antes y el de ahora
+  const emailWas = userEmailOf(entry, entry.before);
+  const emailNow = userEmailOf(entry, entry.after);
+  if (emailWas && emailNow) return { kind: "values", rows: [{ label: "Email", was: emailWas, now: emailNow }] };
   // Un cupón: lo emitido (descuento, vencimiento, motivo) o el motivo de la anulación
   if (entry.action === "coupon.issue" && entry.after) {
     return {
@@ -376,6 +391,9 @@ export function revertOutcome(entry: AuditEntry): string {
     return `La v${String(entry.after?.version)} vuelve a revisión y ${back}. No se puede si alguien ya la jugó.`;
   }
   if (entry.action === "content.reject") return `La v${String(entry.after?.version)} vuelve a esperar revisión.`;
+  if (entry.action === "user.email_update") {
+    return `${name} vuelve a entrar con ${String(entry.before?.email)}. No se puede si ese email ya es de otra cuenta.`;
+  }
   if (entry.action === "content.unpublish") return "La pregunta se vuelve a ver.";
   if (entry.action === "content.republish") return "La pregunta deja de verse.";
   const role = roleOf(entry.before);
