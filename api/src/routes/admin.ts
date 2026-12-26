@@ -8,7 +8,7 @@ import { clientIp } from "../lib/clientIp.js";
 import type { AuditContext } from "../lib/audit.js";
 import type { RoleKey } from "../models/Role.js";
 import { listRoles, parsePermissions, setRolePermissions } from "../admin/roles.js";
-import { changeUserRole, deleteUser, restoreUser } from "../admin/users.js";
+import { changeUserEmail, changeUserRole, deleteUser, parseEmail, restoreUser } from "../admin/users.js";
 import { listAudit, listAuditActors, parseAuditFilters } from "../admin/auditLog.js";
 import { revertAudit } from "../admin/revert.js";
 import { listPeople, parsePeopleFilters, personDetail } from "../admin/people.js";
@@ -375,6 +375,25 @@ adminRouter.post("/admin/users/:id/link", requireAuth, requirePermission("users:
     type === "set_password" ? welcomeEmail(user.name, link, await courseNames(courses)) : resetPasswordEmail(user.name, link)
   );
   res.json({ type, emailSent });
+});
+
+// Corregir el email: { email }. Si todavía no creó la contraseña, le llega el link al email nuevo
+// (el de antes ya no sirve). El email de alguien del staff pide además roles:manage (ver changeUserEmail)
+adminRouter.patch("/admin/users/:id/email", requireAuth, requirePermission("users:manage"), async (req, res) => {
+  const userId = userIdParam(req);
+  const email = parseEmail(req.body?.email);
+  const { user, link } = await sequelize.transaction(async (t) => {
+    const ctx = auditContext(req);
+    const change = await changeUserEmail(t, ctx, userId, email);
+    return { user: change.user, link: change.needsLink ? await resendLink(t, ctx, userId) : null };
+  });
+  const emailSent = link
+    ? await trySend(
+        user.email,
+        welcomeEmail(user.name, `${config.appUrl}/create-password?token=${link.token}`, await courseNames(link.courses))
+      )
+    : null;
+  res.json({ user, emailSent });
 });
 
 // ---------- Cupones (coupons:manage) ----------

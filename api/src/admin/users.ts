@@ -1,9 +1,12 @@
-import { QueryTypes, type Transaction } from "sequelize";
+import { QueryTypes, UniqueConstraintError, type Transaction } from "sequelize";
 import { sequelize } from "../db.js";
-import { Role, User } from "../models/index.js";
+import { PasswordToken, Role, User } from "../models/index.js";
 import type { RoleKey } from "../models/Role.js";
 import { HttpError } from "../lib/errors.js";
 import { writeAudit, type AuditContext } from "../lib/audit.js";
+import { can } from "../lib/permissions.js";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Cambiar el rol, dar de baja y restaurar. Cada función escribe su registro en la bitácora dentro de
 // la misma transacción. La reversión desde la bitácora usa estas mismas funciones (y sus protecciones).
@@ -110,4 +113,67 @@ export async function restoreUser(t: Transaction, ctx: AuditContext, userId: str
     revertsId: options.revertsId,
   });
   return adminUser(user, await roleKey(t, user.roleId));
+}
+
+export function parseEmail(value: unknown): string {
+  if (typeof value !== "string" || value.length > 254 || !EMAIL_RE.test(value.trim())) {
+    throw new HttpError(400, "Escribí un email válido.");
+  }
+  return value.trim().toLowerCase();
+}
+
+// Corrige el email de una cuenta (por ejemplo, uno mal escrito en la compra). El de un alumno lo cambia
+// quien tenga users:manage; el de alguien del staff pide además roles:manage, así un admin no puede
+// ponerle su email a un super admin y quedarse con la cuenta pidiendo un link. Los links de contraseña
+// sin usar dejan de servir: pudieron haber salido al email equivocado.
+// Devuelve needsLink: true si todavía no creó su contraseña y está activo (la ruta le manda el link al email nuevo).
+export async function changeUserEmail(
+  t: Transaction,
+  ctx: AuditContext,
+  userId: string,
+  newEmail: string,
+  options: ChangeOptions = {}
+) {
+  if (ctx.actorId === userId) throw new HttpError(403, "No podés cambiar tu propio email desde el panel.");
+  const user = await lockUser(t, userId);
+  const key = await roleKey(t, user.roleId);
+
+  if (key !== "student" && ctx.actorId) {
+    const actor = await User.findByPk(ctx.actorId, { transaction: t });
+    if (!actor || !(await can(actor, "roles:manage", t))) {
+      throw new HttpError(403, "Solo un super admin puede cambiar el email de alguien del staff.");
+    }
+  }
+
+  const oldEmail = user.email;
+  if (oldEmail === newEmail) return { user: adminUser(user, key), needsLink: false }; // nada que cambiar
+
+  // También cuentan las dadas de baja: el email es único en toda la tabla
+  if (await User.count({ where: { email: newEmail }, transaction: t })) {
+    throw new HttpError(409, "Ese email ya es de otra cuenta.");
+  }
+
+  try {
+    await user.update({ email: newEmail }, { transaction: t });
+  } catch (err) {
+    // Otro pedido lo tomó entre la búsqueda y el cambio
+    if (err instanceof UniqueConstraintError) throw new HttpError(409, "Ese email ya es de otra cuenta.");
+    throw err;
+  }
+
+  await PasswordToken.update({ usedAt: new Date() }, { where: { userId, usedAt: null }, transaction: t });
+
+  await writeAudit(t, {
+    ...ctx,
+    action: options.revertsId ? "audit.revert" : "user.email_update",
+    targetType: "user",
+    targetId: user.id,
+    before: { email: oldEmail },
+    after: { email: newEmail },
+    reversible: !options.revertsId,
+    revertsId: options.revertsId,
+  });
+
+  const withPassword = await User.scope("withPassword").findByPk(userId, { transaction: t });
+  return { user: adminUser(user, key), needsLink: !withPassword!.passwordHash && !user.deletedAt };
 }

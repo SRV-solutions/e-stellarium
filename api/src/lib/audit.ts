@@ -10,6 +10,7 @@ export type AuditAction =
   | "user.role_update"
   | "user.delete" // baja lógica
   | "user.restore"
+  | "user.email_update" // el email de la cuenta, corregido desde el panel
   | "economy.update" // valores de settings (solo los que cambiaron)
   | "shop.create" // algo nuevo en la tienda
   | "shop.update" // un ítem de la tienda: precio, nombre, retirarlo...

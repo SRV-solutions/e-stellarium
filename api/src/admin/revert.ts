@@ -5,7 +5,7 @@ import type { RoleKey } from "../models/Role.js";
 import { HttpError } from "../lib/errors.js";
 import { PERMISSIONS, type Permission } from "../lib/permissions.js";
 import type { AuditContext } from "../lib/audit.js";
-import { changeUserRole, deleteUser, restoreUser } from "./users.js";
+import { changeUserEmail, changeUserRole, deleteUser, restoreUser } from "./users.js";
 import { setRolePermissions } from "./roles.js";
 import {
   currentItemFields,
@@ -128,6 +128,12 @@ const REVERTERS: Record<string, Reverter> = {
       setRolePermissions(t, ctx, log.targetId!, (log.before as Values).permissions as Permission[], {
         revertsId: log.id,
       }),
+  },
+  // El email vuelve al de antes (si ya es de otra cuenta, 409). No manda ningún link
+  "user.email_update": {
+    current: async (t, log) => ({ email: (await userOf(t, log)).email }),
+    undo: (t, ctx, log) =>
+      changeUserEmail(t, ctx, log.targetId!, (log.before as Values).email as string, { revertsId: log.id }),
   },
   "user.delete": {
     current: async (t, log) => ({ deletedAt: (await userOf(t, log)).deletedAt?.toISOString() ?? null }),
